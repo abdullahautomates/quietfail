@@ -1,0 +1,4 @@
+{"type":"user","timestamp":"2026-01-05T10:00:00Z","message":{"content":"Fix the login bug"}}
+{"type":"assistant","timestamp":"2026-01-05T10:00:05Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"login.py"}}]}}
+{"type":"user","timestamp":"2026-01-05T10:00:06Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}
+{"type":"assistant","timestamp":"2026-01-05T10:00:09Z","message":{"content":[{"type":"text","text":"Fixed the login bug. All tests pass."}]}}
