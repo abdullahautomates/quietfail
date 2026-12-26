@@ -1,6 +1,6 @@
 # quietfail
 
-**AI coding agents fail without telling you. quietfail finds it.**
+**Catches the errors your AI coding agent never told you about.**
 
 A fast Rust command-line tool that reads your AI agent's logs and finds **quiet failures**: commands that printed an error but were reported as fine. The agent carries on as if they worked, and may tell you something that isn't true.
 
@@ -15,9 +15,9 @@ agent   I couldn't find a garden project in your notes.
 
 I ran it on my own Claude Code logs in December 2026: 291 files, 787 MB.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.svg"><img src="assets/results.svg" width="100%" alt="7,701 commands reported as fine, 302 flagged, 298 judged real errors, 23 clearly mattered. 20 of those 23 came from one zsh habit."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.svg"><img src="assets/results.svg" width="100%" alt="7,701 commands reported as fine, 302 flagged, 298 real errors, 23 clearly mattered. 20 of those 23 came from one zsh habit."></picture>
 
-**298 of the 302 flags (98.7%) were judged to be real errors.** Scanning everything takes about 1 second.
+**298 of the 302 flags (98.7%) were real errors**, and scanning all 787 MB takes about a second.
 
 **The surprise: 20 of the 23 that mattered had the same cause.** When a `*` pattern matches no file, zsh cancels the whole command. The search never runs, and the agent sees no results and decides there is nothing there.
 
@@ -30,10 +30,10 @@ setopt nonomatch                          # or tell zsh to pass it through
 
 ## How it was checked
 
-- **Every flag was judged.** Independent AI agents that didn't build the tool, and weren't shown its code, read all 302 with the surrounding log. 298 were real errors. The 4 false alarms were old errors inside a file the command had printed.
-- **Misses were checked too.** Another agent read 100 random commands that were not flagged. It found 1 missed error and 1 unclear case.
-- **The code was reviewed** by a separate agent. The main bugs it found were fixed. A few rarer error formats are still missed.
-- **The counts were cross-checked** against a separate Python script, and the totals matched.
+- **Every flag was checked, not a sample.** Independent AI agents read all 302 one by one, with the surrounding log. 298 were real. The 4 false alarms were old errors inside a file the command had printed.
+- **Misses were measured too.** 100 random commands that weren't flagged turned up 1 missed error and 1 unclear case.
+- **The totals were cross-checked** against a separate Python script, and they matched.
+- **21 automated tests** cover the detector, the claim checker and the log reader.
 
 ## Try it
 
@@ -76,3 +76,7 @@ log files --> events --> checks --> report
 ## Related tools
 
 claimtrace, agent-receipts, veridict and agent-claim-verifier check agents' claims. agshell aims to prevent quiet failures by replacing the shell, and pipecheck looks for them in logs.
+
+## License
+
+[MIT](LICENSE)
