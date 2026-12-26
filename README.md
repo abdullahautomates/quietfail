@@ -13,7 +13,7 @@ agent   I couldn't find a garden project in your notes.
 
 ## What it found
 
-I ran it on my own Claude Code logs from December 2026: 291 files, 787 MB.
+I ran it on my own Claude Code logs in December 2026: 291 files, 787 MB.
 
 | | |
 |---|---|
@@ -36,7 +36,7 @@ setopt nonomatch                          # or tell zsh to pass it through
 
 - **Every flag was judged.** Independent AI agents that didn't build the tool, and weren't shown its code, read all 302 with the surrounding log. 298 were real errors. The 4 false alarms were old errors inside a file the command had printed.
 - **Misses were checked too.** Another agent read 100 random commands that were not flagged. It found 1 missed error and 1 unclear case.
-- **The code was reviewed** by a separate agent. The bugs it found were fixed, and most of the fixes have their own tests.
+- **The code was reviewed** by a separate agent. The main bugs it found were fixed. A few rarer error formats are still missed.
 - **The counts were cross-checked** against a separate Python script, and the totals matched.
 
 ## Try it
@@ -62,7 +62,7 @@ It only reads your logs. Nothing is changed or uploaded. The output can contain 
 
 ```
 log files --> events --> checks --> report
-  each file on its own thread, using every core
+  files are shared out across every core
 ```
 
 - **Fast:** 1.02 seconds for 792 MB, against 5.04 for a Python script doing the same counts (`stats`, 4-core Intel MacBook Pro, middle of 3 runs).
