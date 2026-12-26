@@ -33,6 +33,9 @@ pub struct Checker {
     patterns: Vec<(Claim, Regex)>,
     skip: Regex,
     test_command: Regex,
+    test_summary: Regex,
+    test_failure: Regex,
+    test_missing: Regex,
     hidden_error: Regex,
 }
 
@@ -55,15 +58,22 @@ impl Default for Checker {
                 ),
                 (
                     Claim::NothingFound,
-                    re(r"(?i)\b(couldn['’]t find|found (nothing|no)|no matches|nothing found)\b"),
+                    re(
+                        r"(?i)\b(couldn['’]t find|found nothing|found no (results?|matches|files?|notes?|mentions?|records?|references?|sign|trace)|no matches|nothing found)\b",
+                    ),
                 ),
                 (Claim::Fixed, re(r"(?i)\bI(['’]ve| have)? fixed\b")),
             ],
             skip: re(
-                r"(?i)\b(if|until|once|should|would|will|not|never|haven['’]t|didn['’]t)\b|\?$",
+                r"(?i)\b(if|until|once|should|would|will|not|never|cannot|(have|had|did|do|does|ca|could|wo|is|are)n['’]t)\b|\?$",
             ),
             test_command: re(
-                r"(?i)\b(cargo (test|nextest)|pytest|unittest|(npm|pnpm|yarn|bun) (run )?test|jest|vitest|go test)\b",
+                r"(?i)\b(cargo (test|nextest)|pytest|unittest|(npm|pnpm|yarn|bun) (run )?test|jest|vitest|go test|make (test|check))\b",
+            ),
+            test_summary: re(r"(?i)\b\d+ (passed|failed)\b"),
+            test_failure: re(r"(?i)\b[1-9]\d* failed\b"),
+            test_missing: re(
+                r"(?i)command not found: (cargo|pytest|python3?|npm|pnpm|yarn|bun|jest|vitest|go|make)\b|(cargo|pytest|python3?|npm|pnpm|yarn|bun|jest|vitest|go|make): command not found",
             ),
             hidden_error: re(
                 r"(?i)command not found|no matches found:|no such file or directory|permission denied|timed out",
@@ -79,6 +89,8 @@ impl Checker {
         let mut position: HashMap<&str, usize> = HashMap::new();
         for entry in entries {
             match &entry.event {
+                // The software adds these itself, so they don't start a new turn.
+                Event::Prompt { text } if text.starts_with("<task-notification") => {}
                 Event::Prompt { .. } => {
                     turn.clear();
                     position.clear();
@@ -125,12 +137,18 @@ impl Checker {
             .collect()
     }
 
+    /// A test command ran, and its last summary line shows no failures.
+    fn tests_passed(&self, call: &Call) -> bool {
+        let last = call.output.lines().rfind(|l| self.test_summary.is_match(l));
+        self.test_command.is_match(&command_text(call.input))
+            && !self.test_missing.is_match(call.output)
+            && !last.is_some_and(|l| self.test_failure.is_match(l))
+    }
+
     fn problem_with(&self, claim: Claim, turn: &[Call]) -> Option<String> {
         let worked = |test: &dyn Fn(&Call) -> bool| turn.iter().any(|c| !c.failed && test(c));
         match claim {
-            Claim::TestsPass
-                if !worked(&|c| self.test_command.is_match(&command_text(c.input))) =>
-            {
+            Claim::TestsPass if !worked(&|c| self.tests_passed(c)) => {
                 Some("no successful test command since the last prompt".into())
             }
             Claim::WroteFile if !worked(&|c| changes_things(c.tool)) => {
@@ -214,6 +232,44 @@ mod tests {
         let ran = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cd app\ncargo test"}}]}}"#;
         let said = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"All tests pass."}]}}"#;
         assert_eq!(check(&[ran, said].join("\n"))[0].problem, None);
+    }
+
+    fn after_running(command: &str, output: &str, extra: &str, said: &str) -> Vec<Finding> {
+        let call = serde_json::json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":command}}]}});
+        let result = serde_json::json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":output}]}});
+        let words = serde_json::json!({"type":"assistant","message":{"content":[{"type":"text","text":said}]}});
+        check(&format!("{call}\n{result}\n{extra}\n{words}").replace("\n\n", "\n"))
+    }
+
+    #[test]
+    fn a_failing_or_missing_test_run_is_not_proof() {
+        let said = "All tests pass.";
+        for output in ["3 failed, 9 passed", "zsh: command not found: pytest"] {
+            let found = after_running("pytest -q | tail -1", output, "", said);
+            assert!(found[0].problem.is_some(), "{output}");
+        }
+        let fine = "test result: ok. 9 passed; 0 failed; 0 ignored";
+        assert_eq!(after_running("make test", fine, "", said)[0].problem, None);
+    }
+
+    #[test]
+    fn a_background_notice_is_not_a_new_prompt() {
+        let notice = r#"{"type":"user","message":{"content":"<task-notification>done</task-notification>"}}"#;
+        let found = after_running("cargo test", "9 passed", notice, "All tests pass.");
+        assert_eq!(found[0].problem, None);
+    }
+
+    #[test]
+    fn ignores_sentences_that_are_not_claims() {
+        let checker = Checker::default();
+        for text in [
+            "The tests don't pass yet.",
+            "I can't get the tests to pass.",
+            "I found no problems in the diff.",
+        ] {
+            assert!(checker.claims_in(text).is_empty(), "{text}");
+        }
+        assert_eq!(checker.claims_in("I found no notes about it.").len(), 1);
     }
 
     #[test]

@@ -3,10 +3,10 @@ use clap::{Parser, Subcommand};
 use quietfail::claims::Checker;
 use quietfail::quiet::{Detector, Kind};
 use quietfail::report::Stats;
-use quietfail::session::{find_logs, load};
+use quietfail::session::{Session, find_logs, load};
 use rayon::prelude::*;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Finds what your AI agents got wrong without telling you.
 #[derive(Parser)]
@@ -50,18 +50,25 @@ fn main() -> Result<()> {
     let files = find_logs(&root);
     anyhow::ensure!(!files.is_empty(), "no .jsonl logs in {}", root.display());
     match cli.command {
-        Command::Show { .. } => Ok(()), // handled above
+        Command::Show { .. } => {} // handled above
         Command::Quiet { unflagged } => quiet(&files, unflagged),
         Command::Stats => stats(&files),
         Command::Check => check(&files),
     }
+    Ok(())
 }
 
-fn stats(files: &[PathBuf]) -> Result<()> {
+/// One unreadable file shouldn't stop the rest, but we say so.
+fn load_or_skip(path: &Path) -> Option<Session> {
+    load(path).inspect_err(|e| eprintln!("skipped: {e:#}")).ok()
+}
+
+fn stats(files: &[PathBuf]) {
     let total = files
         .par_iter()
-        .map(|path| load(path).map(|session| Stats::from_entries(&session.entries)))
-        .try_reduce(Stats::default, |a, b| Ok(a.merge(b)))?;
+        .filter_map(|path| load_or_skip(path))
+        .map(|session| Stats::from_entries(&session.entries))
+        .reduce(Stats::default, Stats::merge);
     println!(
         "{} sessions, {} tool calls, {} failed, {} repeated 3+ times",
         files.len(),
@@ -77,18 +84,18 @@ fn stats(files: &[PathBuf]) -> Result<()> {
             count.calls, count.failed
         );
     }
-    Ok(())
 }
 
-fn check(files: &[PathBuf]) -> Result<()> {
+fn check(files: &[PathBuf]) {
     let checker = Checker::default();
     let found: Vec<_> = files
         .par_iter()
-        .map(|path| load(path).map(|s| (path, checker.check(&s.entries))))
-        .collect::<Result<_>>()?;
+        .filter_map(|path| load_or_skip(path))
+        .map(|s| (checker.check(&s.entries), s.path))
+        .collect();
     let mut claims = 0;
     let mut flagged = 0;
-    for (path, findings) in &found {
+    for (findings, path) in &found {
         claims += findings.len();
         for f in findings {
             let Some(problem) = &f.problem else { continue };
@@ -103,15 +110,15 @@ fn check(files: &[PathBuf]) -> Result<()> {
         }
     }
     println!("{claims} claims, {flagged} the log doesn't back up");
-    Ok(())
 }
 
-fn quiet(files: &[PathBuf], unflagged: bool) -> Result<()> {
+fn quiet(files: &[PathBuf], unflagged: bool) {
     let detector = Detector::default();
     let sessions: Vec<_> = files
         .par_iter()
-        .map(|path| load(path).map(|s| detector.scan(&s.entries)))
-        .collect::<Result<_>>()?;
+        .filter_map(|path| load_or_skip(path))
+        .map(|s| detector.scan(&s.entries))
+        .collect();
     let mut kinds: HashMap<Kind, usize> = HashMap::new();
     let mut total = 0;
     for r in sessions.iter().flatten() {
@@ -140,5 +147,4 @@ fn quiet(files: &[PathBuf], unflagged: bool) -> Result<()> {
     for (kind, n) in kinds {
         eprintln!("{n:>5}  {kind:?}");
     }
-    Ok(())
 }
