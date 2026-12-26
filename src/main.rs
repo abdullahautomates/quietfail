@@ -4,6 +4,7 @@ use quietfail::claims::Checker;
 use quietfail::quiet::{Detector, Kind};
 use quietfail::report::Stats;
 use quietfail::session::{find_logs, load};
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -57,11 +58,10 @@ fn main() -> Result<()> {
 }
 
 fn stats(files: &[PathBuf]) -> Result<()> {
-    let mut total = Stats::default();
-    for path in files {
-        let session = load(path)?;
-        total = total.merge(Stats::from_entries(&session.entries));
-    }
+    let total = files
+        .par_iter()
+        .map(|path| load(path).map(|session| Stats::from_entries(&session.entries)))
+        .try_reduce(Stats::default, |a, b| Ok(a.merge(b)))?;
     println!(
         "{} sessions, {} tool calls, {} failed, {} repeated 3+ times",
         files.len(),
@@ -83,7 +83,7 @@ fn stats(files: &[PathBuf]) -> Result<()> {
 fn check(files: &[PathBuf]) -> Result<()> {
     let checker = Checker::default();
     let found: Vec<_> = files
-        .iter()
+        .par_iter()
         .map(|path| load(path).map(|s| (path, checker.check(&s.entries))))
         .collect::<Result<_>>()?;
     let mut claims = 0;
@@ -109,7 +109,7 @@ fn check(files: &[PathBuf]) -> Result<()> {
 fn quiet(files: &[PathBuf], unflagged: bool) -> Result<()> {
     let detector = Detector::default();
     let sessions: Vec<_> = files
-        .iter()
+        .par_iter()
         .map(|path| load(path).map(|s| detector.scan(&s.entries)))
         .collect::<Result<_>>()?;
     let mut kinds: HashMap<Kind, usize> = HashMap::new();
