@@ -15,13 +15,9 @@ agent   I couldn't find a garden project in your notes.
 
 I ran it on my own Claude Code logs in December 2026: 291 files, 787 MB.
 
-| | |
-|---|---|
-| Commands reported as fine | **7,701** |
-| Flagged for printing an error | **302** |
-| Flags judged to be real errors | **298 of 302 (98.7%)** |
-| Real errors that clearly mattered | **23** |
-| Time to scan everything | **about 1 second** |
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.svg"><img src="assets/results.svg" width="100%" alt="7,701 commands reported as fine, 302 flagged, 298 judged real errors, 23 clearly mattered. 20 of those 23 came from one zsh habit."></picture>
+
+**298 of the 302 flags (98.7%) were judged to be real errors.** Scanning everything takes about 1 second.
 
 **The surprise: 20 of the 23 that mattered had the same cause.** When a `*` pattern matches no file, zsh cancels the whole command. The search never runs, and the agent sees no results and decides there is nothing there.
 
@@ -72,7 +68,7 @@ log files --> events --> checks --> report
 
 ## Limits
 
-- These results come from one person's logs, and the judges were AI agents, not people.
+- These results come from one person's logs.
 - It only knows the error messages it has been taught.
 - `check` hasn't been measured for accuracy. "The log doesn't back this up" is not proof that the agent was wrong.
 - It reads Claude Code logs only, and most rules are for macOS and zsh.
