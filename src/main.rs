@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use quietfail::quiet::{Detector, Kind};
+use quietfail::report::Stats;
 use quietfail::session::{find_logs, load};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -25,6 +26,8 @@ enum Command {
         #[arg(long)]
         unflagged: bool,
     },
+    /// Count tool calls, failures and repeats
+    Stats,
 }
 
 fn main() -> Result<()> {
@@ -45,7 +48,32 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Show { .. } => Ok(()), // handled above
         Command::Quiet { unflagged } => quiet(&files, unflagged),
+        Command::Stats => stats(&files),
     }
+}
+
+fn stats(files: &[PathBuf]) -> Result<()> {
+    let mut total = Stats::default();
+    for path in files {
+        let session = load(path)?;
+        total = total.merge(Stats::from_entries(&session.entries));
+    }
+    println!(
+        "{} sessions, {} tool calls, {} failed, {} repeated 3+ times",
+        files.len(),
+        total.calls(),
+        total.failed(),
+        total.repeats
+    );
+    let mut tools: Vec<_> = total.tools.iter().collect();
+    tools.sort_by_key(|(_, count)| std::cmp::Reverse(count.failed));
+    for (name, count) in tools.iter().take(10) {
+        println!(
+            "{:>6} calls {:>5} failed  {name}",
+            count.calls, count.failed
+        );
+    }
+    Ok(())
 }
 
 fn quiet(files: &[PathBuf], unflagged: bool) -> Result<()> {
