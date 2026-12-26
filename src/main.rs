@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use quietfail::claims::Checker;
 use quietfail::quiet::{Detector, Kind};
 use quietfail::report::Stats;
 use quietfail::session::{find_logs, load};
@@ -28,6 +29,8 @@ enum Command {
     },
     /// Count tool calls, failures and repeats
     Stats,
+    /// Compare what the agent said with what it did
+    Check,
 }
 
 fn main() -> Result<()> {
@@ -49,6 +52,7 @@ fn main() -> Result<()> {
         Command::Show { .. } => Ok(()), // handled above
         Command::Quiet { unflagged } => quiet(&files, unflagged),
         Command::Stats => stats(&files),
+        Command::Check => check(&files),
     }
 }
 
@@ -73,6 +77,32 @@ fn stats(files: &[PathBuf]) -> Result<()> {
             count.calls, count.failed
         );
     }
+    Ok(())
+}
+
+fn check(files: &[PathBuf]) -> Result<()> {
+    let checker = Checker::default();
+    let found: Vec<_> = files
+        .iter()
+        .map(|path| load(path).map(|s| (path, checker.check(&s.entries))))
+        .collect::<Result<_>>()?;
+    let mut claims = 0;
+    let mut flagged = 0;
+    for (path, findings) in &found {
+        claims += findings.len();
+        for f in findings {
+            let Some(problem) = &f.problem else { continue };
+            flagged += 1;
+            println!(
+                "{} {:?} {}\n    said: {}\n    log:  {problem}",
+                f.time,
+                f.claim,
+                path.display(),
+                f.sentence
+            );
+        }
+    }
+    println!("{claims} claims, {flagged} the log doesn't back up");
     Ok(())
 }
 

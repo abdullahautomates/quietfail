@@ -82,7 +82,7 @@ impl Detector {
 }
 
 /// The log stores a command as JSON: {"command":"ls"}. This pulls out `ls`.
-fn command_text(input: &str) -> String {
+pub(crate) fn command_text(input: &str) -> String {
     serde_json::from_str::<Value>(input)
         .ok()
         .and_then(|v| v["command"].as_str().map(String::from))
