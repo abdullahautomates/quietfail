@@ -11,6 +11,8 @@ pub enum Kind {
     FileMissing,
     PythonCrash,
     NotPermitted,
+    GitFailed,
+    TimedOut,
 }
 
 /// One shell command that was reported as successful.
@@ -36,9 +38,11 @@ impl Default for Detector {
             rules: vec![
                 (Kind::NoFilesMatched, re(format!("{shell}no matches found: .*"))),
                 (Kind::CommandMissing, re(format!("{shell}(command not found.*|.*: command not found)"))),
-                (Kind::FileMissing, re(r"(?m)^(ls|cat|cp|mv|rm|sed|head|tail|grep|find|cd|\(eval\):cd:\d+): .*[Nn]o such file or directory.*".into())),
-                (Kind::PythonCrash, re(r"(?m)^Traceback \(most recent call last\)".into())),
-(Kind::NotPermitted, re(r"(?m)^(rm|cp|mv|chmod|touch|mkdir): .*Operation not permitted.*".into())),
+                (Kind::FileMissing, re(r"(?m)^(ls|cat|cp|mv|rm|du|sed|head|tail|grep|ugrep: warning|find|cd|\(eval\):(cd:)?\d+): .*[Nn]o such file or directory.*".into())),
+                (Kind::PythonCrash, re(r"(?m)^(Traceback \(most recent call last\)|(ModuleNotFound|Import|Syntax|Name|Key|Value|FileNotFound)Error: .*)".into())),
+(Kind::NotPermitted, re(r"(?m)^(rm|cp|mv|chmod|touch|mkdir|cat|ls|\(eval\):\d+): .*(Operation not permitted|[Pp]ermission denied).*".into())),
+(Kind::GitFailed, re(r"(?m)^fatal: .*".into())),
+(Kind::TimedOut, re(r"(?m)^(cat|cp|ls|head|tail|sed|grep|ugrep: warning|curl): .*[Tt]imed out.*".into())),
             ],
         }
     }
@@ -132,6 +136,37 @@ mod tests {
     fn catches_a_blocked_command() {
         let found = Detector::default().error_in("rm: secret.txt: Operation not permitted");
         assert_eq!(found.unwrap().0, Kind::NotPermitted);
+    }
+
+    #[test]
+    fn catches_errors_the_first_version_missed() {
+        let kind = |text: &str| Detector::default().error_in(text).map(|(kind, _)| kind);
+        assert_eq!(
+            kind("cat: budget.txt: Permission denied"),
+            Some(Kind::NotPermitted)
+        );
+        assert_eq!(
+            kind("(eval):4: permission denied: run.sh"),
+            Some(Kind::NotPermitted)
+        );
+        assert_eq!(
+            kind("(eval):2: no such file or directory: bin/tool"),
+            Some(Kind::FileMissing)
+        );
+        assert_eq!(
+            kind("ugrep: warning: a.md: No such file or directory"),
+            Some(Kind::FileMissing)
+        );
+        assert_eq!(
+            kind("ModuleNotFoundError: No module named 'pizza'"),
+            Some(Kind::PythonCrash)
+        );
+        assert_eq!(kind("fatal: not a git repository"), Some(Kind::GitFailed));
+        assert_eq!(
+            kind("cat: notes.md: Operation timed out"),
+            Some(Kind::TimedOut)
+        );
+        assert_eq!(kind("my notes: what 'Permission denied' means"), None);
     }
 
     #[test]
