@@ -15,7 +15,7 @@ agent   I couldn't find a garden project in your notes.
 
 I ran it on my own Claude Code logs in December 2026: 291 files, 787 MB.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.svg"><img src="assets/results.svg" width="100%" alt="7,701 commands reported as fine, 302 flagged, 298 real errors, 23 clearly mattered. 20 of those 23 came from one zsh habit."></picture>
+<img src="assets/results.svg" width="100%" alt="7,701 commands reported as fine, 302 flagged, 298 real errors, 23 clearly mattered. 20 of those 23 came from one zsh habit.">
 
 **298 of the 302 flags (98.7%) were real errors**, and scanning all 787 MB takes about a second.
 
